@@ -23,14 +23,24 @@ final class Rule {
     }
 
     static Address parse(String text) {
+        return parse(text, false);
+    }
+
+    static Address parseVisit(String text) {
+        return parse(text, true);
+    }
+
+    private static Address parse(String text, boolean visit) {
         if (text == null || text.isBlank()) return null;
         String input = text.strip();
-        if (!input.contains("://")) input = "https://" + input;
+        if (!(visit ? input.matches("(?s)^[a-zA-Z][a-zA-Z0-9+.-]*://.*") : input.contains("://"))) {
+            input = "https://" + input;
+        }
         try {
             URI uri = new URI(input);
             String scheme = uri.getScheme();
             if ((!scheme.equalsIgnoreCase("http") && !scheme.equalsIgnoreCase("https"))
-                    || uri.getHost() == null || uri.getUserInfo() != null
+                    || uri.getHost() == null || (!visit && uri.getUserInfo() != null)
                     || uri.getPort() > 65535 || uri.getPort() == 0) return null;
             return new Address(uri.getHost(), uri.getPort(), normalizePath(uri.getRawPath()));
         } catch (URISyntaxException ignored) {

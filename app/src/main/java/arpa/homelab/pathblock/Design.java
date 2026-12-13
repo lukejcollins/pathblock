@@ -1,16 +1,22 @@
 package arpa.homelab.pathblock;
 
+import android.app.Dialog;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.os.Build;
 import android.view.Gravity;
+import android.view.Window;
+import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.ImageButton;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.Switch;
 import android.widget.TextView;
 
 final class Design {
@@ -92,5 +98,50 @@ final class Design {
         button.setContentDescription(description);
         if (Build.VERSION.SDK_INT >= 26) button.setTooltipText(description);
         return button;
+    }
+    LinearLayout sheet(String title) {
+        LinearLayout content = column();
+        content.setPadding(dp(20), dp(12), dp(20), dp(14));
+        content.setBackground(shape(surface, 28));
+        android.view.View handle = new android.view.View(context);
+        handle.setBackground(shape(muted, 2));
+        handle.setAlpha(.55f);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(dp(32), dp(4));
+        params.gravity = Gravity.CENTER_HORIZONTAL;
+        content.addView(handle, params);
+        TextView heading = text(title, 24, foreground, true);
+        heading.setAccessibilityHeading(true);
+        LinearLayout.LayoutParams headingParams = new LinearLayout.LayoutParams(-1, -2);
+        headingParams.topMargin = dp(16);
+        content.addView(heading, headingParams);
+        return content;
+    }
+
+    void showSheet(Dialog dialog, LinearLayout content) {
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        ScrollView outer = new ScrollView(context);
+        outer.setPadding(dp(10), 0, dp(10), dp(10));
+        outer.addView(content);
+        dialog.setContentView(outer);
+        Window window = dialog.getWindow();
+        window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+        window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+        window.setDimAmount(.56f);
+        window.setGravity(Gravity.BOTTOM);
+        dialog.setCanceledOnTouchOutside(true);
+        dialog.show();
+        window.setLayout(-1, -2);
+    }
+
+    Switch settingSwitch(String label) {
+        Switch toggle = new Switch(context);
+        toggle.setText(label);
+        toggle.setTextSize(16);
+        toggle.setTextColor(foreground);
+        toggle.setMinHeight(dp(56));
+        toggle.setSwitchPadding(dp(12));
+        toggle.setThumbTintList(new ColorStateList(new int[][]{
+                {android.R.attr.state_checked}, {}}, new int[]{accent, muted}));
+        return toggle;
     }
 }
