@@ -146,11 +146,74 @@ def allowed_page_visible():
 
 
 class Page(http.server.BaseHTTPRequestHandler):
+    private_visit = threading.Event()
+
     def do_GET(self):
         self.send_response(200)
         self.send_header("Content-Type", "text/html")
         self.end_headers()
         self.wfile.write(b"<html><title>Pathblock fixture</title><h1>Pathblock fixture</h1></html>")
+        if self.path == "/private":
+            self.private_visit.set()
+
+
+def check_suggestions():
+    launch()
+    tap(wait(lambda: find("Suggestions"), "Suggestions entry point missing"))
+    tap(wait(lambda: find("Suggestion settings", "content-desc"), "Suggestion settings missing"))
+    sites = wait(lambda: find("Count site visits"), "Site counting setting missing")
+    assert sites.get("checked") == "false", "Site counting must be opt-in"
+    tap(sites)
+    paths = wait(lambda: find("Count individual paths"), "Path counting setting missing")
+    assert paths.get("checked") == "false", "Path counting must be separately opt-in"
+    tap(paths)
+    shell("input", "keyevent", "KEYCODE_BACK")
+    wait(lambda: find("Paths"), "Settings did not return to Suggestions")
+    shell("input", "keyevent", "KEYCODE_BACK")
+
+    for path in ("/news?ref=one", "/news?ref=two#comments", "/sports", "/news?ref=three"):
+        open_chrome(path)
+        # UI Automator can suspend accessibility services while dumping the view tree.
+        time.sleep(2)
+
+    menu = wait(lambda: find(CHROME + ":id/menu_button", "resource-id"), "Chrome menu missing")
+    tap(menu)
+    tap(wait(lambda: find("New Incognito tab"), "Chrome Incognito menu missing"))
+    def private_address_bar():
+        return find(CHROME + ":id/url_bar", "resource-id")
+
+    tap(wait(private_address_bar, "Incognito address bar missing"))
+
+    def address_bar_has(expected):
+        node = private_address_bar()
+        return node is not None and expected(node)
+
+    wait(lambda: address_bar_has(lambda node: node.get("focused") == "true"),
+         "Incognito address bar did not focus")
+    shell("input", "text", BASE + "/private")
+    wait(lambda: address_bar_has(lambda node: "/private" in node.get("text", "")),
+         "Incognito address was not entered")
+    Page.private_visit.clear()
+    shell("input", "keyevent", "KEYCODE_ENTER")
+    assert Page.private_visit.wait(25), "Incognito fixture URL did not load"
+    time.sleep(2)
+
+    launch()
+    tap(wait(lambda: find("Suggestions"), "Could not reopen suggestions"))
+    site = f"127.0.0.1:{PORT}"
+    wait(lambda: find(site), "The domain was not ranked")
+    wait(lambda: find("3 visits over 1 day"), "Domain count includes a reload or private visit")
+    tap(wait(lambda: find("View paths"), "Domain drill-down missing"))
+    wait(lambda: find(site + "/news"), "Sanitized path was not ranked")
+    wait(lambda: find("2 visits over 1 day"), "Query-only changes inflated path counts")
+    wait(lambda: find(site + "/sports"), "Second path missing")
+    assert find(site + "/private") is None, "Incognito URL was stored"
+    tap(wait(lambda: find("Block " + site + "/news", "content-desc"), "Block suggestion action missing"))
+    wait(lambda: find(site + "/news"), "The rule editor was not prefilled")
+    assert not any(n.get("text") == site + "/news" and n.get("class") != "android.widget.EditText"
+                   for n in nodes()), "Suggestion saved a rule without confirmation"
+    print("PASS: suggestions count regular visits, strip query and fragment, exclude Incognito, and prefill rules",
+          flush=True)
 
 
 def main():
@@ -191,7 +254,7 @@ def main():
 
         adb("install", "app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk")
         result = shell("am", "instrument", "-w", "-r", APP + ".test/" + APP + ".RuleChecks")
-        assert "PASS: 13 rule checks" in result and "INSTRUMENTATION_CODE: -1" in result, result
+        assert "PASS: rule and visit suggestion checks" in result and "INSTRUMENTATION_CODE: -1" in result, result
         print(result, flush=True)
 
         launch()
@@ -220,6 +283,7 @@ def main():
         wait(allowed_page_visible, "Chrome did not show the allowed sibling page", seconds=60)
         assert not shield(), "Chrome blocked a similarly named sibling"
         print("PASS: Chrome blocks the subpath and allows a similarly named sibling", flush=True)
+        check_suggestions()
         launch()
         tap(wait(lambda: find("Chrome guard on. Manage Chrome guard", "content-desc"), "Guard settings were missing"))
         tap(wait(lambda: find("Turn off monitoring"), "Opt-out action was missing"))

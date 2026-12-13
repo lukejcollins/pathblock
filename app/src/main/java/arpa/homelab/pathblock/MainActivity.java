@@ -2,8 +2,6 @@ package arpa.homelab.pathblock;
 
 import android.app.Activity;
 import android.app.Dialog;
-import android.graphics.Color;
-import android.graphics.drawable.ColorDrawable;
 import android.content.ActivityNotFoundException;
 import android.content.ComponentName;
 import android.content.Intent;
@@ -21,9 +19,7 @@ import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
 import android.view.View;
-import android.view.Window;
 import android.view.WindowInsets;
-import android.view.WindowManager;
 import android.view.accessibility.AccessibilityManager;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
@@ -90,6 +86,8 @@ public final class MainActivity extends Activity {
     private final Set<Rule.Address> selected = new HashSet<>();
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable refresh = this::refreshRules;
+    private static final int SUGGEST_RULE = 1;
+    private EditText url;
     private Design design;
     private LinearLayout ruleList;
     private Button guard;
@@ -146,7 +144,7 @@ public final class MainActivity extends Activity {
         input.setGravity(Gravity.CENTER_VERTICAL);
         input.setBackground(design.shape(design.raised, 18));
         spaced(entry, input, 9);
-        EditText url = new EditText(this);
+        url = new EditText(this);
         url.setSingleLine(true);
         url.setTextColor(design.foreground);
         url.setHintTextColor(design.muted);
@@ -177,6 +175,11 @@ public final class MainActivity extends Activity {
             addRule(url, urlError);
             return true;
         });
+
+        Button suggestions = design.button("Suggestions", design.surface, design.accent);
+        suggestions.setOnClickListener(view ->
+                startActivityForResult(new Intent(this, SuggestionsActivity.class), SUGGEST_RULE));
+        spaced(body, suggestions, 12);
 
         LinearLayout rulesHeader = new LinearLayout(this);
         rulesHeader.setGravity(Gravity.CENTER_VERTICAL);
@@ -219,6 +222,15 @@ public final class MainActivity extends Activity {
         ruleList = design.column();
         rulesScroll.addView(ruleList, new ScrollView.LayoutParams(-1, -2));
         body.requestFocus();
+    }
+
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request == SUGGEST_RULE && result == RESULT_OK && data != null) {
+            url.setText(data.getStringExtra(SuggestionsActivity.RULE_INPUT));
+            url.setSelection(url.length());
+            url.requestFocus();
+        }
     }
 
     @Override protected void onResume() {
@@ -281,7 +293,7 @@ public final class MainActivity extends Activity {
             return;
         }
         Dialog dialog = new Dialog(this);
-        LinearLayout content = sheet(consent && systemEnabled ? "Chrome guard" : "Enable Chrome guard");
+        LinearLayout content = design.sheet(consent && systemEnabled ? "Chrome guard" : "Enable Chrome guard");
         spaced(content, design.text(
                 "Pathblock uses Android Accessibility to read the address shown in Chrome and compare it with your rules. "
                         + "When a rule matches, Pathblock covers the page and may open its local block page in Chrome.",
@@ -320,13 +332,13 @@ public final class MainActivity extends Activity {
         cancel.setElevation(0);
         spaced(content, cancel, 8);
         cancel.setOnClickListener(view -> dialog.cancel());
-        showSheet(dialog, content);
+        design.showSheet(dialog, content);
     }
 
     private void showGuardSetup() {
         int step = guardSetupStep();
         Dialog dialog = new Dialog(this);
-        LinearLayout content = sheet("Set up Chrome guard");
+        LinearLayout content = design.sheet("Set up Chrome guard");
         Intent accessibility = new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS);
         Intent appInfo = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                 Uri.fromParts("package", getPackageName(), null));
@@ -355,7 +367,7 @@ public final class MainActivity extends Activity {
             dialog.dismiss();
             updateGuardButton();
         });
-        showSheet(dialog, content);
+        design.showSheet(dialog, content);
     }
 
     private void addGuardSetupStep(LinearLayout content, String title, String description,
@@ -447,7 +459,7 @@ public final class MainActivity extends Activity {
         if (addresses.isEmpty()) return;
         String title = addresses.size() == 1 ? "Pause rule" : "Pause " + addresses.size() + " rules";
         Dialog dialog = new Dialog(this);
-        LinearLayout content = sheet(title);
+        LinearLayout content = design.sheet(title);
         PauseQuote quote = PAUSE_QUOTES[nextQuote];
         nextQuote = (nextQuote + 1) % PAUSE_QUOTES.length;
         TextView message = design.text("“" + quote.text() + "”", 18, design.foreground, true);
@@ -496,7 +508,7 @@ public final class MainActivity extends Activity {
             }
         };
         dialog.setOnDismissListener(ignored -> timer.cancel());
-        showSheet(dialog, content);
+        design.showSheet(dialog, content);
         timer.start();
     }
 
@@ -504,7 +516,7 @@ public final class MainActivity extends Activity {
         if (addresses.isEmpty()) return;
         String title = addresses.size() == 1 ? "Remove this rule?" : "Remove " + addresses.size() + " rules?";
         Dialog dialog = new Dialog(this);
-        LinearLayout content = sheet(title);
+        LinearLayout content = design.sheet(title);
         LinearLayout actions = new LinearLayout(this);
         spaced(content, actions, 16);
         Button cancel = design.button("Cancel", design.raised, design.foreground);
@@ -521,39 +533,7 @@ public final class MainActivity extends Activity {
             refreshSelection();
             dialog.dismiss();
         });
-        showSheet(dialog, content);
-    }
-
-    private LinearLayout sheet(String title) {
-        LinearLayout content = design.column();
-        content.setPadding(design.dp(20), design.dp(12), design.dp(20), design.dp(14));
-        content.setBackground(design.shape(design.surface, 28));
-        android.view.View handle = new android.view.View(this);
-        handle.setBackground(design.shape(design.muted, 2));
-        handle.setAlpha(.55f);
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(design.dp(32), design.dp(4));
-        params.gravity = Gravity.CENTER_HORIZONTAL;
-        content.addView(handle, params);
-        TextView heading = design.text(title, 24, design.foreground, true);
-        heading.setAccessibilityHeading(true);
-        spaced(content, heading, 16);
-        return content;
-    }
-
-    private void showSheet(Dialog dialog, LinearLayout content) {
-        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
-        ScrollView outer = new ScrollView(this);
-        outer.setPadding(design.dp(10), 0, design.dp(10), design.dp(10));
-        outer.addView(content);
-        dialog.setContentView(outer);
-        Window window = dialog.getWindow();
-        window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-        window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
-        window.setDimAmount(.56f);
-        window.setGravity(Gravity.BOTTOM);
-        dialog.setCanceledOnTouchOutside(true);
-        dialog.show();
-        window.setLayout(-1, -2);
+        design.showSheet(dialog, content);
     }
 
     private void resumeRules(Set<Rule.Address> addresses, boolean clearSelection) {

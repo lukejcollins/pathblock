@@ -4,7 +4,6 @@ import android.Manifest;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
-import android.content.res.ColorStateList;
 import android.content.pm.PackageManager;
 import android.graphics.Insets;
 import android.net.Uri;
@@ -67,14 +66,7 @@ public final class UpdateSettings extends Activity {
         card.setPadding(design.dp(16), design.dp(8), design.dp(16), design.dp(16));
         card.setBackground(design.shape(design.surface, 24));
         body.addView(card, new LinearLayout.LayoutParams(-1, -2));
-        updateNotifications = new Switch(this);
-        updateNotifications.setText("Notify me about updates");
-        updateNotifications.setTextSize(16);
-        updateNotifications.setTextColor(design.foreground);
-        updateNotifications.setMinHeight(design.dp(56));
-        updateNotifications.setSwitchPadding(design.dp(12));
-        updateNotifications.setThumbTintList(new ColorStateList(new int[][]{
-                {android.R.attr.state_checked}, {}}, new int[]{design.accent, design.muted}));
+        updateNotifications = design.settingSwitch("Notify me about updates");
         card.addView(updateNotifications, new LinearLayout.LayoutParams(-1, -2));
         TextView summary = design.text("When on, Pathblock checks GitHub about once a day and alerts you when an update is available.", 14, design.muted, false);
         card.addView(summary);

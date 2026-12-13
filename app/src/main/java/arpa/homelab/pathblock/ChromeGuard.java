@@ -27,6 +27,7 @@ public final class ChromeGuard extends AccessibilityService {
     private static final String EXPLANATION = "This address matches a Pathblock rule.";
     private static final String RETURN = "Return to Chrome";
 
+    private static final VisitTracker VISITS = new VisitTracker();
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable refresh = this::inspectChrome;
     private final SharedPreferences.OnSharedPreferenceChangeListener onRulesChanged =
@@ -89,7 +90,8 @@ public final class ChromeGuard extends AccessibilityService {
         if (overlay != null && lastAddress != null && !neutralPage && rules.stream().noneMatch(rule -> rule.matches(lastAddress, now))) {
             dismissOverlay();
         }
-        if (rules.isEmpty()) return;
+        boolean suggestions = VisitStore.enabled(this, VisitStore.DOMAINS);
+        if (rules.isEmpty() && !suggestions) return;
         AccessibilityNodeInfo root = null;
         for (AccessibilityWindowInfo window : getWindows()) {
             if (window.getType() == AccessibilityWindowInfo.TYPE_APPLICATION && window.isFocused()) {
@@ -107,6 +109,7 @@ public final class ChromeGuard extends AccessibilityService {
             dismissOverlay();
             return;
         }
+        Rule.Address visited = null;
         boolean sawAddress = false;
         boolean sawBlockedAddress = false;
         for (AccessibilityNodeInfo node : root.findAccessibilityNodeInfosByViewId(URL_BAR)) {
@@ -123,6 +126,9 @@ public final class ChromeGuard extends AccessibilityService {
                 markPreviewReady();
                 sawAddress = true;
                 break;
+            }
+            if (suggestions && !node.isPassword() && canCountVisit(root)) {
+                visited = Rule.parseVisit(url);
             }
             Rule.Address address = Rule.parse(url);
             if (address == null) continue;
@@ -151,8 +157,26 @@ public final class ChromeGuard extends AccessibilityService {
                 && SystemClock.uptimeMillis() - BlockPageProvider.chromeReadAt() >= 650) {
             markPreviewReady();
         }
+        if (suggestions) {
+            VISITS.observe(this, sawBlockedAddress ? null : visited, SystemClock.uptimeMillis());
+        }
         // A site can update the URL with history.pushState without a Chrome accessibility event.
         handler.postDelayed(refresh, overlay != null ? 250 : 500);
+    }
+
+    private static boolean canCountVisit(AccessibilityNodeInfo root) {
+        // Chrome exposes the Incognito badge and the page-info icon in the location bar.
+        // A missing or unfamiliar toolbar does not establish a countable page.
+        return (hasVisibleNode(root, "location_bar_status_icon")
+                || hasVisibleNode(root, "location_bar_status_icon_view"))
+                && hasVisibleNode(root, "tab_switcher_button")
+                && !hasVisibleNode(root, "location_bar_incognito_badge")
+                && !hasVisibleNode(root, "incognito_badge");
+    }
+
+    private static boolean hasVisibleNode(AccessibilityNodeInfo root, String id) {
+        return root.findAccessibilityNodeInfosByViewId(CHROME + ":id/" + id).stream()
+                .anyMatch(AccessibilityNodeInfo::isVisibleToUser);
     }
 
     private static String addressBarText(AccessibilityNodeInfo node) {
